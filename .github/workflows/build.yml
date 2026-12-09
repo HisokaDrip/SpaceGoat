@@ -1,0 +1,56 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      # Modules are fetched straight from GitHub (golang.org/x is mapped to its
+      # GitHub mirrors in go.mod), so builds don't depend on the Go proxy.
+      GOPROXY: direct
+      GOSUMDB: "off"
+      GOTOOLCHAIN: local
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: true
+
+      - name: Test (real Windows: junctions, Recycle Bin, long paths)
+        run: go test -v ./internal/...
+
+      - name: Build SpaceGoat.exe
+        run: go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui" -o SpaceGoat.exe .
+
+      - name: Check the executable
+        shell: pwsh
+        run: |
+          $f = Get-Item SpaceGoat.exe
+          "Size: {0:N1} MB" -f ($f.Length / 1MB)
+          $v = $f.VersionInfo
+          "Product: $($v.ProductName) $($v.ProductVersion)"
+          if ($v.ProductName -ne "SpaceGoat") { throw "version info missing" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpaceGoat-windows-x64
+          path: SpaceGoat.exe
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: SpaceGoat.exe
+          generate_release_notes: true

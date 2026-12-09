@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpaceGoat</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2718%27 r=%279%27 fill=%27none%27 stroke=%27%2322d3ee%27 stroke-width=%273%27/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i><b class="stars"></b></div>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <nav class="side" aria-label="Main">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+          <defs>
+            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#a78bfa"/><stop offset=".55" stop-color="#22d3ee"/><stop offset="1" stop-color="#a3e635"/>
+            </linearGradient>
+          </defs>
+          <circle cx="24" cy="27" r="11" fill="none" stroke="url(#lg)" stroke-width="3"/>
+          <ellipse cx="24" cy="27" rx="20" ry="6.5" fill="none" stroke="url(#lg)" stroke-width="2" transform="rotate(-18 24 27)" opacity=".85"/>
+          <path d="M16.5 18.5c-3.5-3-4.5-8-2-12 1 4 3.5 6 6.5 7.5M31.5 18.5c3.5-3 4.5-8 2-12-1 4-3.5 6-6.5 7.5" fill="none" stroke="url(#lg)" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="24" cy="27" r="3" fill="url(#lg)"/>
+        </svg>
+        <div class="brand-text"><strong>SpaceGoat</strong><span>disk space, mapped</span></div>
+      </div>
+      <div class="nav-wrap">
+      <span class="nav-pill" aria-hidden="true"></span>
+      <ul class="nav" id="nav">
+        <li><button data-route="home"><span data-icon="home"></span><span>Home</span></button></li>
+        <li><button data-route="explore"><span data-icon="orbit"></span><span>Explore</span></button></li>
+        <li><button data-route="clean"><span data-icon="broom"></span><span>Clean up</span></button></li>
+        <li><button data-route="dupes"><span data-icon="twins"></span><span>Duplicates</span></button></li>
+        <li><button data-route="big"><span data-icon="weight"></span><span>Biggest files</span></button></li>
+        <li><button data-route="types"><span data-icon="shapes"></span><span>File types</span></button></li>
+      </ul>
+      </div>
+      <div class="side-foot">
+        <div class="scan-chip" id="scanChip" hidden></div>
+        <div class="admin" id="adminBox"></div>
+        <div class="side-tools">
+          <button class="icon-btn" id="motionBtn" aria-pressed="false" title="Reduce motion"><span data-icon="wave"></span><span class="sr-only">Reduce motion</span></button>
+          <button class="icon-btn" id="keysBtn" title="Keyboard shortcuts"><span data-icon="keyboard"></span><span class="sr-only">Keyboard shortcuts</span></button>
+          <span class="ver" id="ver"></span>
+        </div>
+      </div>
+    </nav>
+    <main id="main" tabindex="-1">
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+  <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="alert" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+  <div id="toasts" class="toasts"></div>
+  <div id="tooltip" class="tooltip" aria-hidden="true" hidden></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
