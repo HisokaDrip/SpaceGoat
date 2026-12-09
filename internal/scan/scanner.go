@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/HisokaDrip/SpaceGoat/internal/exclude"
 )
 
 // Progress is reported while a scan is running.
@@ -18,6 +20,7 @@ type Progress struct {
 	Dirs      int64  `json:"dirs"`
 	Bytes     int64  `json:"bytes"`
 	Denied    int64  `json:"denied"`
+	Excluded  int64  `json:"excluded"`
 	Current   string `json:"current"`
 	ElapsedMs int64  `json:"elapsedMs"`
 }
@@ -29,7 +32,19 @@ type Result struct {
 	Started  time.Time
 	Duration time.Duration
 	Denied   int64
+	Excluded int64
 }
+
+// Options tune a scan.
+type Options struct {
+	Workers    int
+	Skip       *exclude.Matcher // files, folders and drives to leave out
+	Virtual    bool             // put the roots under one "This PC" node
+	OnProgress func(Progress)
+}
+
+// VirtualName is the name of the node that holds several drives.
+const VirtualName = "This PC"
 
 // entry is one item returned by the platform directory lister.
 type entry struct {
@@ -53,7 +68,8 @@ type scanner struct {
 	active    int
 	cancelled bool
 
-	files, dirs, bytes, denied atomic.Int64
+	skip                                 *exclude.Matcher
+	files, dirs, bytes, denied, excluded atomic.Int64
 	ticks                      atomic.Int64
 	current                    atomic.Pointer[string]
 }
@@ -70,29 +86,58 @@ func Workers() int {
 	return n
 }
 
-// Scan walks root using several goroutines. onProgress is called roughly
-// ten times a second from a separate goroutine.
-func Scan(ctx context.Context, root string, workers int, onProgress func(Progress)) (*Result, error) {
-	root = filepath.Clean(root)
-	if vol := filepath.VolumeName(root); vol != "" && vol == root {
-		root += string(filepath.Separator) // "C:" -> "C:\"
+// Scan walks the roots using several goroutines. OnProgress is called
+// roughly ten times a second from a separate goroutine.
+func Scan(ctx context.Context, roots []string, opt Options) (*Result, error) {
+	if len(roots) == 0 {
+		return nil, errors.New("nothing to scan")
 	}
-	st, err := os.Stat(root)
-	if err != nil {
-		return nil, fmt.Errorf("can't open %s: %w", root, err)
-	}
-	if !st.IsDir() {
-		return nil, errors.New("that is a file, not a folder")
-	}
+	workers := opt.Workers
 	if workers <= 0 {
 		workers = Workers()
 	}
+	clean := func(r string) string {
+		r = filepath.Clean(r)
+		if vol := filepath.VolumeName(r); vol != "" && vol == r {
+			r += string(filepath.Separator) // "C:" -> "C:\"
+		}
+		return r
+	}
 
 	started := time.Now()
-	rootDir := &Dir{Name: root, Mod: st.ModTime().Unix()}
-	s := &scanner{stack: []job{{rootDir, root}}}
+	s := &scanner{skip: opt.Skip}
 	s.cond = sync.NewCond(&s.mu)
-	s.current.Store(&root)
+	var rootDir *Dir
+	if len(roots) == 1 && !opt.Virtual {
+		root := clean(roots[0])
+		st, err := os.Stat(root)
+		if err != nil {
+			return nil, fmt.Errorf("can't open %s: %w", root, err)
+		}
+		if !st.IsDir() {
+			return nil, errors.New("that is a file, not a folder")
+		}
+		rootDir = &Dir{Name: root, Mod: st.ModTime().Unix()}
+		s.stack = []job{{rootDir, root}}
+	} else {
+		rootDir = &Dir{Name: VirtualName, Virtual: true}
+		for _, r := range roots {
+			r = clean(r)
+			st, err := os.Stat(r)
+			if err != nil || !st.IsDir() {
+				continue
+			}
+			child := &Dir{Name: r, Parent: rootDir, Mod: st.ModTime().Unix()}
+			rootDir.Subdirs = append(rootDir.Subdirs, child)
+			s.stack = append(s.stack, job{child, r})
+		}
+		if len(s.stack) == 0 {
+			return nil, errors.New("none of the drives could be opened")
+		}
+	}
+	first := s.stack[0].path
+	s.current.Store(&first)
+	onProgress := opt.OnProgress
 
 	done := make(chan struct{})
 	report := func() {
@@ -105,7 +150,7 @@ func Scan(ctx context.Context, root string, workers int, onProgress func(Progres
 		}
 		onProgress(Progress{
 			Files: s.files.Load(), Dirs: s.dirs.Load(), Bytes: s.bytes.Load(),
-			Denied: s.denied.Load(), Current: cur, ElapsedMs: time.Since(started).Milliseconds(),
+			Denied: s.denied.Load(), Excluded: s.excluded.Load(), Current: cur, ElapsedMs: time.Since(started).Milliseconds(),
 		})
 	}
 	go func() {
@@ -150,7 +195,7 @@ func Scan(ctx context.Context, root string, workers int, onProgress func(Progres
 	report()
 	return &Result{
 		Root: rootDir, Index: index, Started: started,
-		Duration: time.Since(started), Denied: s.denied.Load(),
+		Duration: time.Since(started), Denied: s.denied.Load(), Excluded: s.excluded.Load(),
 	}, nil
 }
 
@@ -190,9 +235,15 @@ func (s *scanner) read(j job) []job {
 	}
 	d := j.dir
 	var subs []job
-	var nFiles, nDirs, nBytes int64
+	var nFiles, nDirs, nBytes, nExcl int64
+	checkNames := s.skip.HasPatterns()
+	checkPaths := s.skip.MayContain(j.path)
 	err := listDir(j.path, func(e entry) {
 		if e.skip {
+			return
+		}
+		if (checkNames && s.skip.Name(e.name)) || (checkPaths && s.skip.Exact(filepath.Join(j.path, e.name))) {
+			nExcl++
 			return
 		}
 		if e.isDir {
@@ -215,5 +266,6 @@ func (s *scanner) read(j job) []job {
 	s.files.Add(nFiles)
 	s.dirs.Add(nDirs)
 	s.bytes.Add(nBytes)
+	s.excluded.Add(nExcl)
 	return subs
 }

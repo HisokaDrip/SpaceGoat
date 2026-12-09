@@ -6,7 +6,7 @@ import { cat, hashHue, kindSpoken } from '../cats.js';
 import { announce, toast, countTo } from '../ui.js';
 import { Orbit } from '../orbit.js';
 import { VList } from '../vlist.js';
-import { startScan, deleteItems, reveal, copyPath, itemMenu, restartAdmin } from '../actions.js';
+import { startScan, deleteItems, reveal, copyPath, itemMenu, restartAdmin, excludePath } from '../actions.js';
 
 const SORTS = {
   size: (a, b) => b.size - a.size,
@@ -56,7 +56,8 @@ export async function mount(view) {
           <div class="toolbar" role="toolbar" aria-label="Selected item">
             <button class="btn sm" data-act="open">${icon('open')}Open</button>
             <button class="btn sm" data-act="reveal">${icon('reveal')}Show in Explorer</button>
-            <button class="btn sm ghost" data-act="copy">${icon('copy')}Copy path</button>
+            <button class="btn sm ghost icon-only" data-act="copy" data-label="Copy path" title="Copy path">${icon('copy')}</button>
+            <button class="btn sm ghost icon-only" data-act="exclude" data-label="Exclude from scans" title="Exclude from scans">${icon('ban')}</button>
             <span class="grow"></span>
             <button class="btn sm danger" data-act="delete">${icon('trash')}Delete</button>
           </div>
@@ -113,6 +114,7 @@ export async function mount(view) {
     onActive: (it) => { updateToolbar(it); orbit.select(it?.t === 'd' ? it.id : null, it?.name); },
     onHover: (it) => orbit.hoverByName(it ? it.name : null),
     onOpen: (it) => (it.t === 'd' ? openChild(it) : it.t === 'f' ? menuFor(it) : null),
+    onDouble: (it) => (it.t === 'd' ? openChild(it) : it.t === 'f' ? reveal(it.path) : null),
     onRight: (it) => { if (it.t === 'd') openChild(it); },
     onBack: () => up(),
     onDelete: (items, shift) => deleteItems(items, { permanent: shift }),
@@ -160,7 +162,7 @@ export async function mount(view) {
     view.querySelectorAll('[data-act]').forEach((b) => {
       b.disabled = !can(b.dataset.act);
       const n = it && it.t !== 'g' ? ` ${it.name}` : '';
-      b.setAttribute('aria-label', `${b.textContent.trim()}${n}`);
+      b.setAttribute('aria-label', `${b.dataset.label || b.textContent.trim()}${n}`);
     });
   }
 
@@ -171,10 +173,16 @@ export async function mount(view) {
     $('#upBtn').disabled = cur.parentId < 0;
     const s = state.summary;
     const note = $('#exNote');
+    const bits = [];
     if (cur.parentId < 0 && s.denied > 0 && !state.info.admin && state.info.os === 'windows') {
-      note.innerHTML = `<button class="badge admin" id="deniedBtn" title="Restart as administrator to read them">${icon('lock')}${num(s.denied)} folders locked</button>`;
-      note.querySelector('#deniedBtn').addEventListener('click', restartAdmin);
-    } else note.innerHTML = '';
+      bits.push(`<button class="badge admin" id="deniedBtn" title="Restart as administrator to read them">${icon('lock')}${num(s.denied)} folders locked</button>`);
+    }
+    if (cur.parentId < 0 && s.excluded > 0) {
+      bits.push(`<button class="badge" id="exclBtn" title="See what SpaceGoat skips">${icon('ban')}${num(s.excluded)} excluded</button>`);
+    }
+    note.innerHTML = bits.join(' ');
+    note.querySelector('#deniedBtn')?.addEventListener('click', restartAdmin);
+    note.querySelector('#exclBtn')?.addEventListener('click', () => go('excl'));
   }
 
   function renderStats() {
@@ -255,7 +263,7 @@ export async function mount(view) {
     open(cur.crumbs[i].id, { orbit: { outOf: child.id }, keepKey: `d${child.id}` });
   });
   $('#upBtn').addEventListener('click', up);
-  $('#rescanBtn').addEventListener('click', () => startScan(state.summary.root));
+  $('#rescanBtn').addEventListener('click', () => startScan(state.summary.target || state.summary.root));
   view.querySelector('.toolbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     const it = list.activeItem;
@@ -264,6 +272,7 @@ export async function mount(view) {
     if (a === 'open') openChild(it);
     else if (a === 'reveal') reveal(it.path);
     else if (a === 'copy') copyPath(it.path);
+    else if (a === 'exclude') excludePath(it.path, it.name);
     else if (a === 'delete') deleteItems(list.selection());
   });
   view.querySelector('.cols').addEventListener('click', (e) => {
@@ -300,14 +309,21 @@ export async function mount(view) {
 
   const onKey = (e) => {
     if (document.querySelector('dialog[open], .menu') || state.scanning) return;
-    if (e.ctrlKey && e.key.toLowerCase() === 'r') { e.preventDefault(); startScan(state.summary.root); }
+    if (e.ctrlKey && e.key.toLowerCase() === 'r') { e.preventDefault(); startScan(state.summary.target || state.summary.root); }
     else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) { e.preventDefault(); up(); }
   };
   window.addEventListener('keydown', onKey);
   const unsub = subscribe((what) => {
     if (what === 'tree' && cur) {
       const keep = list.activeItem ? list.o.key(list.activeItem) : null;
-      open(cur.id, { animate: false, keepKey: keep, speak: false });
+      const idx = list.active;
+      api.GetSummary().then((sm) => {
+        if (sm) state.summary = sm;
+        return open(cur.id, { animate: false, keepKey: keep, speak: false });
+      }).then(() => {
+        // If the active row went away, stay near where it was.
+        if (keep && list.activeItem && list.o.key(list.activeItem) !== keep && idx > 0) list.setActive(Math.min(idx, list.items.length - 1));
+      });
     }
   });
 

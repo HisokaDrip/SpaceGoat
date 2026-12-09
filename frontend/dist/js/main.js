@@ -10,9 +10,10 @@ import * as clean from './pages/clean.js';
 import * as dupes from './pages/dupes.js';
 import * as big from './pages/bigfiles.js';
 import * as types from './pages/types.js';
+import * as excl from './pages/excl.js';
 
-const PAGES = { home, explore, clean, dupes, big, types };
-const TITLES = { home: 'Home', explore: 'Explore', clean: 'Clean up', dupes: 'Duplicates', big: 'Biggest files', types: 'File types' };
+const PAGES = { home, explore, clean, dupes, big, types, excl };
+const TITLES = { home: 'Home', explore: 'Explore', clean: 'Clean up', dupes: 'Duplicates', big: 'Biggest files', types: 'File types', excl: 'Exclusions' };
 const NEEDS_SCAN = new Set(['explore', 'dupes', 'big', 'types']);
 let current = null;
 let unmount = null;
@@ -34,7 +35,7 @@ function renderNav() {
   const chip = document.getElementById('scanChip');
   if (state.summary) {
     chip.hidden = false;
-    chip.innerHTML = `Current scan<b>${esc(state.summary.root)}</b>${bytes(state.summary.size)}`;
+    chip.innerHTML = `Current scan<b>${esc(state.summary.virtual ? 'All drives' : state.summary.root)}</b>${bytes(state.summary.size)}`;
   } else chip.hidden = true;
 }
 
@@ -85,14 +86,14 @@ function keysDialog() {
   confirmDialog({
     title: 'Keyboard shortcuts', iconName: 'keyboard', alertOnly: true, confirm: 'Close',
     body: `<div class="keys">
-      <kbd>Ctrl + 1 … 6</kbd><span>Go to Home, Explore, Clean up, Duplicates, Biggest files, File types</span>
+      <kbd>Ctrl + 1 … 7</kbd><span>Go to Home, Explore, Clean up, Duplicates, Biggest files, File types, Exclusions</span>
       <kbd>↑ ↓  Home  End</kbd><span>Move through a list (type a name to jump to it)</span>
-      <kbd>Enter  →</kbd><span>Open the selected folder</span>
+      <kbd>Enter  →</kbd><span>Open the selected folder (double-click works too)</span>
       <kbd>Backspace  ←</kbd><span>Go up one folder</span>
       <kbd>Delete</kbd><span>Move the selected item to the Recycle Bin (asks first)</span>
       <kbd>Shift + Delete</kbd><span>Delete permanently (asks first)</span>
       <kbd>Space</kbd><span>Tick or untick in lists you can select from</span>
-      <kbd>Shift + F10</kbd><span>More actions: show in Explorer, copy path</span>
+      <kbd>Shift + F10</kbd><span>More actions: open or show in File Explorer, copy path, exclude from scans</span>
       <kbd>Ctrl + R</kbd><span>Scan the current drive again</span>
       <kbd>F1</kbd><span>This list</span>
     </div>`,
@@ -135,7 +136,7 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F1') { e.preventDefault(); keysDialog(); return; }
     if (state.scanning || document.querySelector('dialog[open]')) return;
-    if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-6]$/.test(e.key)) {
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-7]$/.test(e.key)) {
       e.preventDefault();
       const route = Object.keys(PAGES)[Number(e.key) - 1];
       document.querySelector(`.nav button[data-route="${route}"]`)?.click();

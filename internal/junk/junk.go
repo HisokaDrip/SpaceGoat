@@ -113,7 +113,7 @@ type resolved struct {
 
 // resolve turns a category's targets into existing paths, without
 // duplicates and without anything that looks unsafe.
-func resolve(d Def) []resolved {
+func resolve(d Def, skip func(string) bool) []resolved {
 	seen := map[string]bool{}
 	var out []resolved
 	for _, t := range d.Targets {
@@ -131,7 +131,7 @@ func resolve(d Def) []resolved {
 			if platform.CaseInsensitive {
 				key = strings.ToLower(m)
 			}
-			if seen[key] || !safeRoot(m) {
+			if seen[key] || !safeRoot(m) || (skip != nil && skip(m)) {
 				continue
 			}
 			info, err := os.Lstat(m)
@@ -181,8 +181,11 @@ func safeRoot(p string) bool {
 		strings.EqualFold(rest, "tmp")
 }
 
+// Skip reports paths the user excluded; nil means nothing is excluded.
+type Skip func(path string) bool
+
 // Measure adds up what a category would remove.
-func Measure(ctx context.Context, d Def) Found {
+func Measure(ctx context.Context, d Def, skip Skip) Found {
 	f := Found{ID: d.ID, Name: d.Name, Desc: d.Desc, Group: d.Group, Safety: d.Safety, Admin: d.Admin,
 		Default: d.Default, Special: d.Special, Note: d.Note, Locations: []string{}}
 	if d.Special == "recyclebin" {
@@ -194,7 +197,7 @@ func Measure(ctx context.Context, d Def) Found {
 		return f
 	}
 	now := time.Now()
-	for _, r := range resolve(d) {
+	for _, r := range resolve(d, skip) {
 		if ctx.Err() != nil {
 			break
 		}
@@ -208,6 +211,12 @@ func Measure(ctx context.Context, d Def) Found {
 		}
 		_ = filepath.WalkDir(r.path, func(p string, de fs.DirEntry, err error) error {
 			if err != nil || ctx.Err() != nil {
+				return nil
+			}
+			if skip != nil && p != r.path && skip(p) {
+				if de.IsDir() {
+					return fs.SkipDir
+				}
 				return nil
 			}
 			if de.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
@@ -237,7 +246,7 @@ func old(info fs.FileInfo, minAge time.Duration, now time.Time) bool {
 
 // MeasureAll measures every category in parallel, calling onEach as each
 // finishes. Categories with nothing on disk are left out.
-func MeasureAll(ctx context.Context, onEach func(done, total int, name string)) []Found {
+func MeasureAll(ctx context.Context, skip Skip, onEach func(done, total int, name string)) []Found {
 	defs := Defs()
 	results := make([]Found, len(defs))
 	var mu sync.Mutex
@@ -250,7 +259,7 @@ func MeasureAll(ctx context.Context, onEach func(done, total int, name string)) 
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[i] = Measure(ctx, d)
+			results[i] = Measure(ctx, d, skip)
 			mu.Lock()
 			done++
 			if onEach != nil {
@@ -274,7 +283,7 @@ func MeasureAll(ctx context.Context, onEach func(done, total int, name string)) 
 }
 
 // Clean deletes what Measure counted. Files that are in use are skipped.
-func Clean(ctx context.Context, d Def) CleanResult {
+func Clean(ctx context.Context, d Def, skip Skip) CleanResult {
 	res := CleanResult{ID: d.ID, Name: d.Name}
 	switch d.Special {
 	case "info":
@@ -290,7 +299,7 @@ func Clean(ctx context.Context, d Def) CleanResult {
 		return res
 	}
 	now := time.Now()
-	for _, r := range resolve(d) {
+	for _, r := range resolve(d, skip) {
 		if ctx.Err() != nil {
 			break
 		}
@@ -313,6 +322,12 @@ func Clean(ctx context.Context, d Def) CleanResult {
 				return nil
 			}
 			if p == r.path {
+				return nil
+			}
+			if skip != nil && skip(p) {
+				if de.IsDir() {
+					return fs.SkipDir
+				}
 				return nil
 			}
 			if de.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {

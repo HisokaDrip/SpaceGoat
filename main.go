@@ -34,6 +34,9 @@ func main() {
 			host.PickFolder = func(title string) (string, error) {
 				return wruntime.OpenDirectoryDialog(ctx, wruntime.OpenDialogOptions{Title: title})
 			}
+			host.PickFile = func(title string) (string, error) {
+				return wruntime.OpenFileDialog(ctx, wruntime.OpenDialogOptions{Title: title})
+			}
 			host.Clipboard = func(text string) error { return wruntime.ClipboardSetText(ctx, text) }
 			host.Quit = func() { wruntime.Quit(ctx) }
 		},

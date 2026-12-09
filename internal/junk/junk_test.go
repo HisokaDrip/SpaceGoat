@@ -22,11 +22,11 @@ func TestMeasureAndCleanKeepsFolderAndFreshFiles(t *testing.T) {
 	os.Chtimes(oldFile, past, past)
 
 	def := Def{ID: "t", Name: "test", Targets: []Target{{Pattern: cache, MinAge: 2 * time.Hour}}}
-	f := Measure(context.Background(), def)
+	f := Measure(context.Background(), def, nil)
 	if f.Size != 1000 || f.Files != 1 {
 		t.Fatalf("measure: size=%d files=%d", f.Size, f.Files)
 	}
-	r := Clean(context.Background(), def)
+	r := Clean(context.Background(), def, nil)
 	if r.Freed != 1000 || r.Deleted != 1 {
 		t.Fatalf("clean: %+v", r)
 	}
@@ -51,10 +51,34 @@ func TestUnsafeRootsRefused(t *testing.T) {
 }
 
 func TestDefsMeasureWithoutError(t *testing.T) {
-	found := MeasureAll(context.Background(), nil)
+	found := MeasureAll(context.Background(), nil, nil)
 	for _, f := range found {
 		if f.Size < 0 || f.Files < 0 {
 			t.Fatalf("bad totals for %s", f.ID)
 		}
+	}
+}
+
+func TestExcludedPathsAreLeftAlone(t *testing.T) {
+	dir := t.TempDir()
+	cache := filepath.Join(dir, "Cache")
+	keep := filepath.Join(cache, "keepme")
+	os.MkdirAll(keep, 0o755)
+	os.WriteFile(filepath.Join(keep, "precious.bin"), make([]byte, 300), 0o644)
+	os.WriteFile(filepath.Join(cache, "junk.bin"), make([]byte, 100), 0o644)
+	skip := func(p string) bool { return p == keep || filepath.Dir(p) == keep }
+	def := Def{ID: "t", Name: "test", Targets: []Target{{Pattern: cache}}}
+	if f := Measure(context.Background(), def, skip); f.Size != 100 {
+		t.Fatalf("measured %d, want 100", f.Size)
+	}
+	if r := Clean(context.Background(), def, skip); r.Freed != 100 {
+		t.Fatalf("freed %d, want 100", r.Freed)
+	}
+	if _, err := os.Stat(filepath.Join(keep, "precious.bin")); err != nil {
+		t.Fatal("excluded file was deleted")
+	}
+	// A whole excluded target is not even listed.
+	if f := Measure(context.Background(), def, func(p string) bool { return p == cache }); len(f.Locations) != 0 {
+		t.Fatal("excluded location still listed")
 	}
 }

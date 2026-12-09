@@ -28,6 +28,7 @@ type Dir struct {
 	Mod      int64
 	Denied   bool
 	Removed  bool
+	Virtual  bool // the "This PC" node that holds several drives
 	Subdirs  []*Dir
 	FileList []File
 }
@@ -35,6 +36,9 @@ type Dir struct {
 // Path rebuilds the absolute path of the folder.
 func (d *Dir) Path() string {
 	if d.Parent == nil {
+		if d.Virtual {
+			return ""
+		}
 		return d.Name
 	}
 	var parts []string
@@ -45,6 +49,9 @@ func (d *Dir) Path() string {
 	}
 	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
 		parts[i], parts[j] = parts[j], parts[i]
+	}
+	if n.Virtual {
+		return filepath.Join(parts...) // parts[0] is the drive root, e.g. "C:\"
 	}
 	return filepath.Join(append([]string{n.Name}, parts...)...)
 }

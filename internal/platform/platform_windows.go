@@ -161,6 +161,22 @@ func Reveal(path string) error {
 	return cmd.Start()
 }
 
+// OpenFolder opens a folder in Explorer.
+func OpenFolder(path string) error {
+	path = filepath.Clean(path)
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return errors.New("that folder no longer exists")
+	}
+	cmd := exec.Command("explorer.exe")
+	p := strings.TrimRight(path, `\`)
+	if vol := filepath.VolumeName(path); strings.EqualFold(p, vol) {
+		cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe ` + vol + `\`}
+	} else {
+		cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe "` + p + `"`}
+	}
+	return cmd.Start()
+}
+
 // IsAdmin reports whether the process runs elevated.
 func IsAdmin() bool {
 	return windows.GetCurrentProcessToken().IsElevated()

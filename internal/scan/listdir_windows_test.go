@@ -33,7 +33,7 @@ func TestWindowsJunctionsAndLongPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := Scan(context.Background(), root, 4, nil)
+	res, err := Scan(context.Background(), []string{root}, Options{Workers: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestScanDriveRootSmoke(t *testing.T) {
 	// Scanning the Windows folder exercises system files, reparse points and
 	// access-denied folders; it must finish without error.
 	win := os.Getenv("SystemRoot")
-	res, err := Scan(context.Background(), filepath.Join(win, "System32", "drivers"), 0, nil)
+	res, err := Scan(context.Background(), []string{filepath.Join(win, "System32", "drivers")}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

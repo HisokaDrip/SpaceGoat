@@ -10,22 +10,25 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/HisokaDrip/SpaceGoat/internal/dupes"
+	"github.com/HisokaDrip/SpaceGoat/internal/exclude"
 	"github.com/HisokaDrip/SpaceGoat/internal/junk"
 	"github.com/HisokaDrip/SpaceGoat/internal/platform"
 	"github.com/HisokaDrip/SpaceGoat/internal/scan"
 )
 
 // Version of the app.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 // Host lets the shell (Wails window or the dev server) plug in the things
 // that need a window: events, dialogs, the clipboard and quitting.
 type Host struct {
 	Emit       func(event string, data any)
 	PickFolder func(title string) (string, error)
+	PickFile   func(title string) (string, error)
 	Clipboard  func(text string) error
 	Quit       func()
 }
@@ -34,9 +37,10 @@ type Host struct {
 type App struct {
 	host *Host
 
-	mu    sync.RWMutex
-	res   *scan.Result
-	types *scan.TypeStats
+	mu     sync.RWMutex
+	res    *scan.Result
+	target string
+	types  *scan.TypeStats
 
 	scanMu     sync.Mutex
 	scanCancel context.CancelFunc
@@ -46,12 +50,28 @@ type App struct {
 	dupeCancel context.CancelFunc
 
 	junkMu sync.Mutex
+
+	delMu     sync.Mutex
+	delCancel context.CancelFunc
+
+	setMu        sync.Mutex
+	settings     settings
+	settingsFile string
+	matcher      atomic.Pointer[exclude.Matcher]
 }
 
 // New creates the API. host may be filled in later (before first use).
 func New(host *Host) *App {
+	return NewWithSettings(host, settingsPath())
+}
+
+// NewWithSettings is New with an explicit settings file (used by tests and
+// the dev server).
+func NewWithSettings(host *Host, file string) *App {
 	platform.Setup()
-	return &App{host: host}
+	a := &App{host: host, settingsFile: file}
+	a.loadSettings()
+	return a
 }
 
 func (a *App) emit(event string, data any) {
@@ -97,6 +117,9 @@ func (a *App) PickFolder() (string, error) {
 // Reveal shows the item in Explorer.
 func (a *App) Reveal(path string) error { return platform.Reveal(path) }
 
+// OpenFolder opens a folder itself in Explorer.
+func (a *App) OpenFolder(path string) error { return platform.OpenFolder(path) }
+
 // CopyText puts text on the clipboard.
 func (a *App) CopyText(text string) error {
 	if a.host == nil || a.host.Clipboard == nil {
@@ -130,6 +153,10 @@ func (a *App) OpenStorageSettings() error { return platform.OpenURI("ms-settings
 // Summary describes a finished scan.
 type Summary struct {
 	Root       string          `json:"root"`
+	Target     string          `json:"target"` // what to pass to StartScan to scan the same thing again
+	Virtual    bool            `json:"virtual"`
+	Roots      []string        `json:"roots,omitempty"`
+	Excluded   int64           `json:"excluded"`
 	RootID     int32           `json:"rootId"`
 	Size       int64           `json:"size"`
 	Files      int64           `json:"files"`
@@ -140,12 +167,32 @@ type Summary struct {
 	Drive      *platform.Drive `json:"drive,omitempty"`
 }
 
-// StartScan begins scanning path in the background. Progress arrives as
-// "scan:progress" events, then "scan:done", "scan:error" or "scan:cancelled".
+// AllDrives is the StartScan target that means every local drive that isn't
+// excluded.
+const AllDrives = "*"
+
+// StartScan begins scanning path in the background ("*" scans every local
+// drive that isn't excluded). Progress arrives as "scan:progress" events,
+// then "scan:done", "scan:error" or "scan:cancelled".
 func (a *App) StartScan(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return errors.New("no folder chosen")
+	}
+	skip := a.skipper()
+	roots := []string{path}
+	virtual := false
+	if path == AllDrives {
+		roots = nil
+		virtual = true
+		for _, d := range platform.Drives() {
+			if d.Kind == "fixed" && !skip.Covers(d.Path) {
+				roots = append(roots, d.Path)
+			}
+		}
+		if len(roots) == 0 {
+			return errors.New("every drive is excluded, so there's nothing to scan")
+		}
 	}
 	a.scanMu.Lock()
 	if a.scanCancel != nil {
@@ -159,11 +206,11 @@ func (a *App) StartScan(path string) error {
 	a.CancelDuplicates()
 
 	go func() {
-		res, err := scan.Scan(ctx, path, 0, func(p scan.Progress) {
+		res, err := scan.Scan(ctx, roots, scan.Options{Skip: skip, Virtual: virtual, OnProgress: func(p scan.Progress) {
 			if ctx.Err() == nil {
 				a.emit("scan:progress", p)
 			}
-		})
+		}})
 		a.scanMu.Lock()
 		current := gen == a.scanGen
 		if current {
@@ -183,6 +230,7 @@ func (a *App) StartScan(path string) error {
 		}
 		a.mu.Lock()
 		a.res = res
+		a.target = path
 		a.types = nil
 		a.mu.Unlock()
 		runtime.GC()
@@ -207,12 +255,19 @@ func (a *App) summary() *Summary {
 		return nil
 	}
 	r := a.res.Root
-	s := &Summary{Root: r.Name, RootID: r.ID, Size: r.Size, Files: r.Files, Dirs: r.Dirs,
+	s := &Summary{Root: r.Name, Target: a.target, Virtual: r.Virtual, Excluded: a.res.Excluded, RootID: r.ID,
+		Size: r.Size, Files: r.Files, Dirs: r.Dirs,
 		Denied: a.res.Denied, DurationMs: a.res.Duration.Milliseconds(), ScannedAt: a.res.Started.Unix()}
-	for _, d := range platform.Drives() {
-		if strings.EqualFold(filepath.Clean(d.Path), filepath.Clean(r.Name)) {
-			dd := d
-			s.Drive = &dd
+	if r.Virtual {
+		for _, c := range r.Subdirs {
+			s.Roots = append(s.Roots, c.Name)
+		}
+	} else {
+		for _, d := range platform.Drives() {
+			if strings.EqualFold(filepath.Clean(d.Path), filepath.Clean(r.Name)) {
+				dd := d
+				s.Drive = &dd
+			}
 		}
 	}
 	return s
@@ -315,47 +370,6 @@ type DeleteResult struct {
 	Failed  []DeleteFailure `json:"failed"`
 }
 
-// Delete moves items to the Recycle Bin, or deletes them for good when
-// permanent is true. System folders are always refused.
-func (a *App) Delete(paths []string, permanent bool) (*DeleteResult, error) {
-	out := &DeleteResult{Failed: []DeleteFailure{}}
-	for _, p := range paths {
-		p = filepath.Clean(p)
-		name := filepath.Base(p)
-		if platform.IsProtected(p) {
-			out.Failed = append(out.Failed, DeleteFailure{p, name, "Windows needs this, so SpaceGoat won't delete it"})
-			continue
-		}
-		size := a.sizeOf(p)
-		var err error
-		if permanent {
-			err = platform.DeletePermanently(p)
-		} else {
-			err = platform.MoveToTrash(p)
-		}
-		if err != nil {
-			out.Failed = append(out.Failed, DeleteFailure{p, name, friendly(err)})
-			if _, statErr := os.Lstat(p); statErr == nil {
-				continue
-			}
-		}
-		if err == nil {
-			out.Deleted++
-			out.Freed += size
-		}
-		a.mu.Lock()
-		if a.res != nil {
-			scan.Remove(a.res.Root, a.res.Index, p)
-			a.types = nil
-		}
-		a.mu.Unlock()
-	}
-	if out.Deleted > 0 {
-		a.emit("tree:changed", out)
-	}
-	return out, nil
-}
-
 func (a *App) sizeOf(p string) int64 {
 	a.mu.RLock()
 	if a.res != nil {
@@ -401,7 +415,7 @@ func (a *App) ScanJunk() ([]junk.Found, error) {
 		return nil, errors.New("already working on junk files")
 	}
 	defer a.junkMu.Unlock()
-	found := junk.MeasureAll(context.Background(), func(done, total int, name string) {
+	found := junk.MeasureAll(context.Background(), a.junkSkip(), func(done, total int, name string) {
 		a.emit("junk:progress", JunkProgress{done, total, name})
 	})
 	if found == nil {
@@ -431,7 +445,7 @@ func (a *App) CleanJunk(ids []string) (*CleanSummary, error) {
 			continue
 		}
 		a.emit("junk:cleaning", JunkProgress{i, len(ids), def.Name})
-		r := junk.Clean(context.Background(), def)
+		r := junk.Clean(context.Background(), def, a.junkSkip())
 		sum.Freed += r.Freed
 		sum.Deleted += r.Deleted
 		sum.Skipped += r.Skipped
@@ -469,6 +483,7 @@ func (a *App) StartDuplicates(minSize int64, includeSystem bool) error {
 	if minSize < 1 {
 		minSize = 1
 	}
+	excl := a.skipper()
 	var files []dupes.File
 	stack := []*scan.Dir{a.res.Root}
 	for len(stack) > 0 {
@@ -482,10 +497,14 @@ func (a *App) StartDuplicates(minSize int64, includeSystem bool) error {
 			if dpath == "" {
 				dpath = d.Path()
 			}
-			files = append(files, dupes.File{Path: filepath.Join(dpath, f.Name), Size: f.Size, Mod: f.Mod})
+			p := filepath.Join(dpath, f.Name)
+			if excl.Covers(p) {
+				continue
+			}
+			files = append(files, dupes.File{Path: p, Size: f.Size, Mod: f.Mod})
 		}
 		for _, c := range d.Subdirs {
-			if skip[strings.ToLower(c.Name)] {
+			if skip[strings.ToLower(c.Name)] && !d.Virtual {
 				continue
 			}
 			stack = append(stack, c)

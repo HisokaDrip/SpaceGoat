@@ -18,7 +18,7 @@ export function on(event, cb) {
 }
 
 export function errText(e) {
-  if (!e) return 'Something went wrong';
-  if (typeof e === 'string') return e;
-  return e.message || String(e);
+  let t = !e ? 'Something went wrong' : typeof e === 'string' ? e : e.message || String(e);
+  t = t.trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }

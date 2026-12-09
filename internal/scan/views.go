@@ -113,6 +113,9 @@ func View(d *Dir, root *Dir, protect func(string) bool) *DirView {
 }
 
 func displayName(d *Dir) string {
+	if d.Virtual {
+		return d.Name
+	}
 	if d.Parent == nil {
 		return strings.TrimRight(d.Name, `\/`) + string(filepath.Separator)
 	}
@@ -323,6 +326,21 @@ func Types(root *Dir, maxExts int) *TypeStats {
 // Find locates the folder or file for path below root. It returns the
 // folder that holds the item, plus either the subfolder or the file index.
 func Find(root *Dir, path string) (parent *Dir, sub *Dir, fileIdx int, ok bool) {
+	if root.Virtual {
+		for _, c := range root.Subdirs {
+			if filepath.Clean(c.Name) == filepath.Clean(path) || strings.EqualFold(filepath.Clean(c.Name), filepath.Clean(path)) {
+				return root, c, -1, true
+			}
+			if p, s, fi, ok := findIn(c, path); ok {
+				return p, s, fi, ok
+			}
+		}
+		return nil, nil, -1, false
+	}
+	return findIn(root, path)
+}
+
+func findIn(root *Dir, path string) (parent *Dir, sub *Dir, fileIdx int, ok bool) {
 	rootPath := root.Name
 	rel, err := filepath.Rel(rootPath, path)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
@@ -397,4 +415,58 @@ func Remove(root *Dir, index []*Dir, path string) bool {
 		}
 	}
 	return true
+}
+
+// Prune removes every file and folder whose name match() accepts (used when
+// a name pattern is excluded after a scan) and fixes the totals. It returns
+// how many items were removed.
+func Prune(root *Dir, index []*Dir, match func(name string, isDir bool) bool) int64 {
+	var count int64
+	stack := []*Dir{root}
+	for len(stack) > 0 {
+		d := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		var size, files, dirs int64
+		kept := d.FileList[:0]
+		for _, f := range d.FileList {
+			if match(f.Name, false) {
+				size += f.Size
+				files++
+				count++
+			} else {
+				kept = append(kept, f)
+			}
+		}
+		d.FileList = kept
+		var keptDirs []*Dir
+		for _, c := range d.Subdirs {
+			if !d.Virtual && match(c.Name, true) {
+				size += c.Size
+				files += c.Files
+				dirs += c.Dirs + 1
+				count++
+				walk(c, func(x *Dir) {
+					x.Removed = true
+					if int(x.ID) < len(index) && index[x.ID] == x {
+						index[x.ID] = nil
+					}
+				})
+			} else {
+				keptDirs = append(keptDirs, c)
+			}
+		}
+		d.Subdirs = keptDirs
+		if size != 0 || files != 0 || dirs != 0 {
+			for n := d; n != nil; n = n.Parent {
+				n.Size -= size
+				n.Files -= files
+				n.Dirs -= dirs
+			}
+		}
+		stack = append(stack, d.Subdirs...)
+	}
+	walk(root, func(d *Dir) {
+		sort.SliceStable(d.Subdirs, func(a, b int) bool { return d.Subdirs[a].Size > d.Subdirs[b].Size })
+	})
+	return count
 }

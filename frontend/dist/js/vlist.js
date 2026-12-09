@@ -34,10 +34,9 @@ export class VList {
     el.addEventListener('scroll', this.onScroll, { passive: true });
     el.addEventListener('keydown', (e) => this.key(e));
     el.addEventListener('click', (e) => this.clickRow(e));
-    el.addEventListener('dblclick', (e) => {
-      const i = this.rowIndex(e);
-      if (i >= 0) this.o.onOpen?.(this.items[i], i);
-    });
+    // Double-click is detected by hand: rows are re-rendered when they become
+    // active, which can swallow the browser's own dblclick event.
+    this.lastClick = { i: -1, t: 0 };
     el.addEventListener('contextmenu', (e) => {
       const i = this.rowIndex(e);
       if (i < 0) return;
@@ -167,10 +166,18 @@ export class VList {
     this.active = i;
     if (scroll) this.ensureVisible(i);
     this.paint();
-    if (prev !== i) { this.refresh(prev); }
-    this.refresh(i);
+    if (prev !== i) this.markActive(prev, false);
+    this.markActive(i, true);
     this.syncActive();
-    this.o.onActive?.(this.items[i], i);
+    if (prev !== i) this.o.onActive?.(this.items[i], i);
+  }
+
+  // Update a row's active state in place, without rebuilding it.
+  markActive(i, on) {
+    const row = this.rows.get(i);
+    if (!row) return;
+    row.classList.toggle('active', on);
+    if (!this.o.multi) row.setAttribute('aria-selected', String(on));
   }
 
   toggle(i) {
@@ -203,8 +210,18 @@ export class VList {
   clickRow(e) {
     const i = this.rowIndex(e);
     if (i < 0) return;
+    const now = performance.now();
+    const isDouble = this.lastClick.i === i && now - this.lastClick.t < 450;
+    this.lastClick = isDouble ? { i: -1, t: 0 } : { i, t: now };
     this.focus();
     this.setActive(i, { scroll: false });
+    if (isDouble) {
+      // In tick-lists the first click ticked the row; undo that, then open.
+      if (this.o.multi) this.toggle(i);
+      const it = this.items[i];
+      if (it) (this.o.onDouble || this.o.onOpen)?.(it, i);
+      return;
+    }
     if (this.o.multi) this.toggle(i);
   }
 

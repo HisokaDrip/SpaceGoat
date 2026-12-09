@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -19,7 +20,11 @@ func Setup() {}
 // browser-based development harness).
 func Drives() []Drive {
 	var out []Drive
-	for _, p := range []string{"/", os.Getenv("HOME")} {
+	roots := []string{"/", os.Getenv("HOME")}
+	if fake := os.Getenv("SPACEGOAT_FAKE_DRIVES"); fake != "" {
+		roots = strings.Split(fake, ",") // dev harness: pretend these folders are drives
+	}
+	for i, p := range roots {
 		if p == "" {
 			continue
 		}
@@ -28,7 +33,7 @@ func Drives() []Drive {
 			continue
 		}
 		out = append(out, Drive{
-			Path: p, Label: map[bool]string{true: "System", false: "Home"}[p == "/"], FS: "ext4", Kind: "fixed",
+			Path: p, Label: []string{"System", "Data", "Games", "Backup"}[i%4], FS: "ext4", Kind: "fixed",
 			Total: int64(st.Blocks) * st.Bsize, Free: int64(st.Bavail) * st.Bsize,
 		})
 	}
@@ -51,6 +56,9 @@ func DeletePermanently(path string) error { return os.RemoveAll(path) }
 
 // Reveal opens the file manager (best effort).
 func Reveal(path string) error { return exec.Command("xdg-open", filepath.Dir(path)).Start() }
+
+// OpenFolder opens a folder in the file manager (best effort).
+func OpenFolder(path string) error { return exec.Command("xdg-open", path).Start() }
 
 // IsAdmin reports whether the process runs as root.
 func IsAdmin() bool { return os.Geteuid() == 0 }

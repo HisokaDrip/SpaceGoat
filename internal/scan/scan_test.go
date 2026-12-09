@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/HisokaDrip/SpaceGoat/internal/exclude"
 )
 
 func write(t *testing.T, p string, n int) {
@@ -28,7 +30,7 @@ func TestScanTotalsAndViews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := Scan(context.Background(), root, 4, nil)
+	res, err := Scan(context.Background(), []string{root}, Options{Workers: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,61 @@ func TestScanTotalsAndViews(t *testing.T) {
 func TestCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Scan(ctx, t.TempDir(), 2, nil); err == nil {
+	if _, err := Scan(ctx, []string{t.TempDir()}, Options{Workers: 2}); err == nil {
 		t.Fatal("expected cancellation error")
+	}
+}
+
+func TestExclusionsAndVirtualRoot(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(a, "keep", "x.bin"), 100)
+	write(t, filepath.Join(a, "skipme", "y.bin"), 1000)
+	write(t, filepath.Join(a, "proj", "node_modules", "z.js"), 500)
+	write(t, filepath.Join(a, "proj", "main.go"), 10)
+	write(t, filepath.Join(a, "movie.iso"), 2000)
+	write(t, filepath.Join(b, "other.txt"), 7)
+
+	m := exclude.New([]exclude.Rule{
+		{Path: filepath.Join(a, "skipme"), Kind: "folder"},
+		{Path: "node_modules", Kind: "pattern"},
+		{Path: "*.ISO", Kind: "pattern"},
+	})
+	res, err := Scan(context.Background(), []string{a, b}, Options{Workers: 3, Skip: m, Virtual: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := res.Root
+	if !r.Virtual || r.Name != VirtualName || len(r.Subdirs) != 2 {
+		t.Fatalf("virtual root wrong: %+v", r)
+	}
+	if r.Size != 117 || res.Excluded != 3 {
+		t.Fatalf("size=%d excluded=%d, want 117 and 3", r.Size, res.Excluded)
+	}
+	// Paths of drive children and deeper folders come out right.
+	var ad *Dir
+	for _, c := range r.Subdirs {
+		if c.Name == a {
+			ad = c
+		}
+	}
+	if ad == nil || ad.Path() != a {
+		t.Fatalf("child path wrong")
+	}
+	parent, sub, _, ok := Find(r, filepath.Join(a, "keep"))
+	if !ok || sub == nil || parent != ad || sub.Path() != filepath.Join(a, "keep") {
+		t.Fatalf("Find under virtual root failed")
+	}
+	if _, sub, _, ok := Find(r, b); !ok || sub == nil || sub.Name != b {
+		t.Fatal("Find of a drive child failed")
+	}
+	v := View(r, r, nil)
+	if v.Path != "" || v.Items[0].Path == "" {
+		t.Fatalf("view of virtual root wrong: %+v", v.Items)
+	}
+
+	// Pruning after the fact (pattern added later).
+	n := Prune(r, res.Index, func(name string, isDir bool) bool { return name == "main.go" })
+	if n != 1 || r.Size != 107 {
+		t.Fatalf("prune: n=%d size=%d", n, r.Size)
 	}
 }

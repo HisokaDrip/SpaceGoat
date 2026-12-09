@@ -83,6 +83,8 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:34115", "listen address")
 	dist := flag.String("dist", "frontend/dist", "frontend folder")
 	pick := flag.String("pick", "", "folder returned by the folder picker")
+	pickFile := flag.String("pickfile", "", "file returned by the file picker")
+	settings := flag.String("settings", "", "settings file (default: user config dir)")
 	flag.Parse()
 
 	h := &hub{subs: map[chan []byte]bool{}}
@@ -94,10 +96,14 @@ func main() {
 			}
 			return os.UserHomeDir()
 		},
+		PickFile:  func(string) (string, error) { return *pickFile, nil },
 		Clipboard: func(string) error { return nil },
 		Quit:      func() {},
 	}
 	app := core.New(host)
+	if *settings != "" {
+		app = core.NewWithSettings(host, *settings)
+	}
 	av := reflect.ValueOf(app)
 
 	http.HandleFunc("/events", h.serve)

@@ -19,7 +19,10 @@ A fast, good-looking disk analyzer and cleaner for Windows, in the spirit of Win
 |---|---|
 | **Map a whole drive in seconds** | A parallel scanner reads every folder (24 readers at once, straight from the NTFS directory listing) and shows live progress. |
 | **Orbit, a new way to see space** | Instead of WinDirStat's treemap, folders are drawn as rings around the folder you're in. Big slices = big folders. Click a slice and the camera zooms into it; click the centre to zoom back out. Colour by folder or by file type. |
-| **Sort everything** | By size, name, date modified or number of files. Biggest-first by default, with a share-of-folder bar on every row. |
+| **Sort everything** | By size, name, date modified or number of files. Biggest-first by default, with a share-of-folder bar on every row. Double-click a folder to open it. |
+| **Scan all drives** | Every local drive in one map (like WinDirStat's "All local drives"), minus any drive you've excluded. |
+| **Exclusions** | Leave out drives, folders, single files or name rules like `node_modules` and `*.iso`. Excluded items are skipped by scans, duplicate search and junk cleaning, and are remembered between runs. Right-click anything → *Exclude from scans*. |
+| **Live delete progress** | Deleting shows a progress ring with the current item, space freed so far and a Stop button, then a "Freed X GB" summary. |
 | **Clean up junk** | Finds the stuff that piles up on its own: your temp folder, Windows temp, Windows Update downloads, Delivery Optimization cache, crash dumps, error reports, thumbnail cache, Chrome/Edge/Brave/Firefox/Opera caches, Discord, VS Code, Teams, Steam web cache, shader caches, npm/pip/Gradle/Go caches, downloaded AI models and the Recycle Bin. Each one says in plain words what it is and whether it's safe. |
 | **Find duplicates** | Compares real file contents (size → first 64 KB → full SHA-256), ignores hard links, and can tick "all but the oldest copy" in one click. |
 | **Biggest files** | The 500 largest files on the drive, filterable by kind (videos, pictures, disk images, AI models…), tick and delete in one go. |
@@ -47,13 +50,13 @@ Works fully with the keyboard and with screen readers (NVDA, JAWS, Narrator). Ev
 
 | Keys | Does |
 |---|---|
-| `Ctrl` + `1`…`6` | Home, Explore, Clean up, Duplicates, Biggest files, File types |
+| `Ctrl` + `1`…`7` | Home, Explore, Clean up, Duplicates, Biggest files, File types, Exclusions |
 | `↑` `↓` `Home` `End` `PgUp` `PgDn` | Move through a list; type letters to jump to a name |
 | `Enter` / `→` | Open the selected folder |
 | `Backspace` / `←` / `Alt`+`↑` | Up one folder |
 | `Delete` / `Shift`+`Delete` | Recycle Bin / permanent delete (always asks first) |
 | `Space`, `Ctrl`+`A` | Tick items in lists you can select from |
-| `Shift`+`F10` | More actions: show in Explorer, copy path |
+| `Shift`+`F10` | More actions: open/show in Explorer, copy path, exclude from scans |
 | `Ctrl`+`R` | Rescan |
 | `F1` | Shortcut list |
 
@@ -87,6 +90,7 @@ main.go                  Wails window (WebView2) + bindings
 internal/scan            parallel scanner, folder tree, views, chart data, file categories
 internal/junk            junk categories and the cleaner
 internal/dupes           three-pass duplicate finder
+internal/exclude         exclusion rules (drives, folders, files, name patterns)
 internal/platform        Windows APIs: drives, Recycle Bin (SHFileOperation), Explorer, elevation, protected paths
 internal/core            the API the UI calls
 frontend/dist            the UI: plain HTML/CSS/JS modules, no build step
