@@ -28,7 +28,7 @@ jobs:
           go-version: "1.24.x"
           cache: true
 
-      - name: Test (real Windows: junctions, Recycle Bin, long paths)
+      - name: "Test on real Windows (junctions, Recycle Bin, long paths)"
         run: go test -v ./internal/...
 
       - name: Build SpaceGoat.exe
