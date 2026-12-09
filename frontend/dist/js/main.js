@@ -89,7 +89,8 @@ function keysDialog() {
       <kbd>Ctrl + 1 … 7</kbd><span>Go to Home, Explore, Clean up, Duplicates, Biggest files, File types, Exclusions</span>
       <kbd>↑ ↓  Home  End</kbd><span>Move through a list (type a name to jump to it)</span>
       <kbd>Enter  →</kbd><span>Open the selected folder (double-click works too)</span>
-      <kbd>Backspace  ←</kbd><span>Go up one folder</span>
+      <kbd>Backspace  ←  Alt + ↑</kbd><span>Go up one folder</span>
+      <kbd>Alt + ←  Alt + →</kbd><span>Back / forward to folders you were in (mouse side buttons work too)</span>
       <kbd>Delete</kbd><span>Move the selected item to the Recycle Bin (asks first)</span>
       <kbd>Shift + Delete</kbd><span>Delete permanently (asks first)</span>
       <kbd>Space</kbd><span>Tick or untick in lists you can select from</span>

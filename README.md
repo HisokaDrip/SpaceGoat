@@ -54,7 +54,8 @@ Works fully with the keyboard and with screen readers (NVDA, JAWS, Narrator). Ev
 | `Ctrl` + `1`…`7` | Home, Explore, Clean up, Duplicates, Biggest files, File types, Exclusions |
 | `↑` `↓` `Home` `End` `PgUp` `PgDn` | Move through a list; type letters to jump to a name |
 | `Enter` / `→` | Open the selected folder |
-| `Backspace` / `←` / `Alt`+`↑` | Up one folder |
+| `Backspace` / `←` / `Alt`+`↑` | Up one folder (also the ↑ button above the list) |
+| `Alt`+`←` / `Alt`+`→` | Back / forward through folders you visited (also the ← button and mouse side buttons) |
 | `Delete` / `Shift`+`Delete` | Recycle Bin / permanent delete (always asks first) |
 | `Space`, `Ctrl`+`A` | Tick one item / tick everything (then `Delete` removes the ticked items) |
 | `Shift`+`F10` | More actions: open/show in Explorer, copy path, exclude from scans |

@@ -54,12 +54,15 @@ export async function mount(view) {
           <div class="legend" id="legend" aria-hidden="true"></div>
         </div>
         <div class="card list-card">
-          <div class="toolbar" role="toolbar" aria-label="Selected item">
-            <button class="btn sm" data-act="open">${icon('open')}Open</button>
-            <button class="btn sm" data-act="reveal">${icon('reveal')}Show in Explorer</button>
+          <div class="toolbar" role="toolbar" aria-label="Folder and item actions">
+            <button class="btn sm icon-only" id="backBtn" title="Back (Alt+Left)" aria-label="Back">${icon('back')}</button>
+            <button class="btn sm icon-only" id="upBtn2" title="Up one folder (Alt+Up)" aria-label="Up one folder">${icon('up')}</button>
+            <span class="tb-sep" aria-hidden="true"></span>
+            <button class="btn sm fold fold1" data-act="open" data-label="Open">${icon('open')}<span class="lbl">Open</span></button>
+            <button class="btn sm fold fold2" data-act="reveal" data-label="Show in Explorer" title="Show in File Explorer">${icon('reveal')}<span class="lbl">Show in Explorer</span></button>
             <button class="btn sm ghost icon-only" data-act="copy" data-label="Copy path" title="Copy path">${icon('copy')}</button>
             <button class="btn sm ghost icon-only" data-act="exclude" data-label="Exclude from scans" title="Exclude from scans">${icon('ban')}</button>
-            <button class="btn sm ghost" id="dateBtn" aria-haspopup="menu" title="Tick everything from one day">${icon('calendar')}By date</button>
+            <button class="btn sm ghost fold fold1" id="dateBtn" aria-haspopup="menu" aria-label="Tick by date" title="Tick everything from one day">${icon('calendar')}<span class="lbl">By date</span></button>
             <span class="grow"></span>
             <button class="btn sm danger" data-act="delete">${icon('trash')}Delete</button>
           </div>
@@ -249,14 +252,55 @@ export async function mount(view) {
   }
 
   let lastArcs = null;
+  const hist = [];
+  let pos = -1;
+
+  function paintNav() {
+    const back = $('#backBtn'), fwd = pos < hist.length - 1, up2 = $('#upBtn2');
+    const prevName = pos > 0 ? hist[pos - 1].name : '';
+    back.disabled = pos <= 0;
+    back.setAttribute('aria-label', pos > 0 ? `Back${prevName ? ` to ${prevName}` : ''}` : 'Back, no previous folder');
+    up2.disabled = !cur || cur.parentId < 0;
+    const parent = cur && cur.crumbs.length > 1 ? cur.crumbs[cur.crumbs.length - 2].name : '';
+    up2.setAttribute('aria-label', parent ? `Up to ${parent}` : 'Up one folder, already at the top');
+    back.title = `Back (Alt+Left)${fwd ? ' · Forward: Alt+Right' : ''}`;
+    if (hist[pos] && cur) hist[pos].name = cur.name;
+  }
+
+  // Orbit animation for jumping to a folder we've been in before.
+  function relation(id) {
+    const k = cur.crumbs.findIndex((c) => c.id === id);
+    if (k >= 0 && k < cur.crumbs.length - 1) return { outOf: cur.crumbs[k + 1].id };
+    return { into: id };
+  }
+
+  function go(step) {
+    const target = pos + step;
+    if (target < 0 || target >= hist.length) {
+      announce(step < 0 ? 'No previous folder' : 'No next folder');
+      return;
+    }
+    const h = hist[target];
+    open(h.id, { history: 'nav', pos: target, keepKey: h.key, orbit: relation(h.id) });
+  }
+
   async function open(id, how = {}) {
     if (loading) return;
     loading = true;
     try {
       const [v, arcs] = await Promise.all([api.GetDir(id), api.GetArcs(id, 5)]);
+      // Remember which row was selected in the folder we're leaving.
+      if (cur && pos >= 0 && hist[pos] && hist[pos].id === cur.id && list.activeItem) hist[pos].key = list.o.key(list.activeItem);
       cur = v;
       lastArcs = arcs;
       state.dirId = v.id;
+      if (how.history === 'nav') pos = how.pos;
+      else if (how.history !== 'none' && (pos < 0 || hist[pos].id !== v.id)) {
+        hist.splice(pos + 1);
+        hist.push({ id: v.id, key: null, name: v.name });
+        pos = hist.length - 1;
+      }
+      paintNav();
       renderHead();
       renderStats();
       renderLegend(arcs);
@@ -293,6 +337,8 @@ export async function mount(view) {
     open(cur.crumbs[i].id, { orbit: { outOf: child.id }, keepKey: `d${child.id}` });
   });
   $('#upBtn').addEventListener('click', up);
+  $('#upBtn2').addEventListener('click', up);
+  $('#backBtn').addEventListener('click', () => go(-1));
   $('#dateBtn').addEventListener('click', (e) => openDateMenu(list, e.currentTarget));
   $('#selClear').addEventListener('click', () => { list.setChecked([]); announce('All ticks cleared'); list.focus(); });
   $('#selDel').addEventListener('click', () => deleteItems(list.selection()));
@@ -343,16 +389,26 @@ export async function mount(view) {
   const onKey = (e) => {
     if (document.querySelector('dialog[open], .menu') || state.scanning) return;
     if (e.ctrlKey && e.key.toLowerCase() === 'r') { e.preventDefault(); startScan(state.summary.target || state.summary.root); }
-    else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) { e.preventDefault(); up(); }
+    else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); up(); }
+    else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+    else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    else if (e.key === 'BrowserBack') { e.preventDefault(); go(-1); }
+    else if (e.key === 'BrowserForward') { e.preventDefault(); go(1); }
   };
   window.addEventListener('keydown', onKey);
+  // Mouse side buttons (back / forward).
+  const onMouse = (e) => {
+    if (e.button === 3) { e.preventDefault(); go(-1); }
+    else if (e.button === 4) { e.preventDefault(); go(1); }
+  };
+  view.addEventListener('mouseup', onMouse);
   const unsub = subscribe((what) => {
     if (what === 'tree' && cur) {
       const keep = list.activeItem ? list.o.key(list.activeItem) : null;
       const idx = list.active;
       api.GetSummary().then((sm) => {
         if (sm) state.summary = sm;
-        return open(cur.id, { animate: false, keepKey: keep, speak: false });
+        return open(cur.id, { animate: false, keepKey: keep, speak: false, history: 'none' });
       }).then(() => {
         // If the active row went away, stay near where it was.
         if (keep && list.activeItem && list.o.key(list.activeItem) !== keep && idx > 0) list.setActive(Math.min(idx, list.items.length - 1));
@@ -365,6 +421,7 @@ export async function mount(view) {
 
   return () => {
     window.removeEventListener('keydown', onKey);
+    view.removeEventListener('mouseup', onMouse);
     unsub();
     orbit.destroy();
     list.destroy();

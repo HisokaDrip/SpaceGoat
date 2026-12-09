@@ -26,6 +26,8 @@ const P = {
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  forward: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   open: '<path d="M9 5l7 7-7 7"/>',
   chevron: '<path d="m9.5 6 6 6-6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
