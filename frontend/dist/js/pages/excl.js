@@ -45,6 +45,12 @@ export async function mount(view) {
   async function load(focusAfter) {
     try { rules = await api.GetExclusions(); } catch (e) { toast(errText(e), 'err'); return; }
     view.querySelector('#exclTitle').textContent = rules.length ? `${rules.length} excluded` : 'Nothing excluded yet';
+    const have = new Set(rules.filter((r) => r.kind === 'pattern').map((r) => r.path.toLowerCase()));
+    view.querySelectorAll('[data-sug]').forEach((b) => {
+      const on = have.has(b.dataset.sug.toLowerCase());
+      b.disabled = on;
+      b.setAttribute('aria-label', on ? `${b.dataset.sug}, already excluded` : `Exclude ${b.dataset.sug}`);
+    });
     if (!rules.length) {
       list.innerHTML = `<li class="empty" style="padding:34px 20px">${icon('ban')}<p>Nothing is excluded. Use the buttons above, or right-click anything in Explore and choose “Exclude from scans”.</p></li>`;
     } else {

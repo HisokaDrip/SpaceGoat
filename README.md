@@ -31,10 +31,18 @@ A fast, good-looking disk analyzer and cleaner for Windows, in the spirit of Win
 
 <p>
   <img src="docs/screenshots/explore-types.png" width="49%" alt="Orbit coloured by file type">
-  <img src="docs/screenshots/cleanup.png" width="49%" alt="Clean up">
+  <img src="docs/screenshots/ticked.png" width="49%" alt="Tick by date, then delete the ticked files">
+  <img src="docs/screenshots/tick-by-date.png" width="49%" alt="The By date menu">
+  <img src="docs/screenshots/delete-done.png" width="49%" alt="Delete finished: freed 21.3 GB">
+  <img src="docs/screenshots/cleanup.png" width="49%" alt="Clean up junk">
   <img src="docs/screenshots/duplicates.png" width="49%" alt="Duplicates">
+  <img src="docs/screenshots/exclusions.png" width="49%" alt="Exclusions">
   <img src="docs/screenshots/biggest.png" width="49%" alt="Biggest files">
+  <img src="docs/screenshots/file-types.png" width="49%" alt="File types">
+  <img src="docs/screenshots/scanning.png" width="49%" alt="Scanning">
 </p>
+
+<sub>Screenshots come from a demo drive made for the README. The browser preview used to take them runs on Linux, which is why the paths start with /tmp; on Windows they read C:\, D:\ and so on.</sub>
 
 ## Built to be safe
 
