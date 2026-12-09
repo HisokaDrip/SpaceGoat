@@ -6,6 +6,7 @@ import { cat, CATS } from '../cats.js';
 import { announce, toast, countTo } from '../ui.js';
 import { VList } from '../vlist.js';
 import { deleteItems, itemMenu, reveal } from '../actions.js';
+import { openDateMenu } from '../selectdate.js';
 
 const COLS = '30px minmax(0,1fr) 140px 104px 120px';
 
@@ -24,6 +25,8 @@ export async function mount(view, params = {}) {
     <div class="chips" role="group" aria-label="Show only">
       <button class="chip" data-cat="" style="--c:#8b7bff"><i></i>All files</button>
       ${Object.entries(CATS).filter(([k]) => k !== 'other').map(([k, c]) => `<button class="chip" data-cat="${k}" style="--c:${c.color}"><i></i>${esc(c.label)}</button>`).join('')}
+      <span style="flex:1"></span>
+      <button class="btn sm" id="dateBtn" aria-haspopup="menu" title="Tick every file from one day">${icon('calendar')}Tick by date</button>
     </div>
     <div class="card big-card">
       <div class="cols" style="--cols:${COLS}"><span></span><span>Name</span><span>Type</span><span class="r">Modified</span><span class="r">Size</span></div>
@@ -41,6 +44,7 @@ export async function mount(view, params = {}) {
     label: 'Biggest files', describedBy: 'bigHelp', multi: true, cols: COLS, rowHeight: 58,
     key: (it) => it.path,
     canCheck: (it) => !it.prot,
+    title: (it) => it.path,
     render: (it) => {
       const c = cat(it.cat);
       return `<span class="chk" aria-hidden="true">${icon('check')}</span>
@@ -91,6 +95,7 @@ export async function mount(view, params = {}) {
     load();
   });
   view.querySelector('#clr').addEventListener('click', () => list.setChecked([]));
+  view.querySelector('#dateBtn').addEventListener('click', (e) => openDateMenu(list, e.currentTarget));
   view.querySelector('#del').addEventListener('click', () => remove(list.selection()));
   const unsub = subscribe((w) => { if (w === 'tree') load(false); });
   await load(false);

@@ -7,6 +7,7 @@ import { announce, toast, countTo } from '../ui.js';
 import { Orbit } from '../orbit.js';
 import { VList } from '../vlist.js';
 import { startScan, deleteItems, reveal, copyPath, itemMenu, restartAdmin, excludePath } from '../actions.js';
+import { openDateMenu } from '../selectdate.js';
 
 const SORTS = {
   size: (a, b) => b.size - a.size,
@@ -15,7 +16,7 @@ const SORTS = {
   files: (a, b) => (b.files || 0) - (a.files || 0),
 };
 const SORT_NAMES = { size: 'size', name: 'name', mod: 'date modified', files: 'number of files' };
-const COLS = 'minmax(0,1fr) 100px 92px 150px';
+const COLS = '24px minmax(0,1fr) 92px 72px 132px';
 
 export async function mount(view) {
   if (!state.summary) {
@@ -58,17 +59,24 @@ export async function mount(view) {
             <button class="btn sm" data-act="reveal">${icon('reveal')}Show in Explorer</button>
             <button class="btn sm ghost icon-only" data-act="copy" data-label="Copy path" title="Copy path">${icon('copy')}</button>
             <button class="btn sm ghost icon-only" data-act="exclude" data-label="Exclude from scans" title="Exclude from scans">${icon('ban')}</button>
+            <button class="btn sm ghost" id="dateBtn" aria-haspopup="menu" title="Tick everything from one day">${icon('calendar')}By date</button>
             <span class="grow"></span>
             <button class="btn sm danger" data-act="delete">${icon('trash')}Delete</button>
           </div>
           <div class="cols" style="--cols:${COLS}" role="group" aria-label="Sort by">
+            <span></span>
             <button data-sort="name">Name ${icon('down')}</button>
             <button data-sort="mod" class="r">Modified ${icon('down')}</button>
             <button data-sort="files" class="r">Files ${icon('down')}</button>
             <button data-sort="size" class="r">Size ${icon('down')}</button>
           </div>
-          <p id="listHelp" class="sr-only">Enter opens a folder. Backspace goes up. Delete moves to the Recycle Bin. Shift F10 for more actions. Type a name to jump to it.</p>
+          <p id="listHelp" class="sr-only">Enter opens a folder. Backspace goes up. Space ticks an item so you can delete several at once. Delete removes the ticked items, or the current one. Shift F10 for more actions. Type a name to jump to it.</p>
           <div id="listHost" style="display:flex;flex:1;min-height:0"></div>
+          <div class="selbar" id="selbar" hidden role="region" aria-label="Ticked items">
+            <span><b id="selCount">0</b> ticked · <b id="selSize">0 B</b></span><span class="grow"></span>
+            <button class="btn sm ghost" id="selClear">Clear</button>
+            <button class="btn sm danger" id="selDel">${icon('trash')}Delete ticked</button>
+          </div>
         </div>
       </div>
     </section>`;
@@ -89,6 +97,11 @@ export async function mount(view) {
     describedBy: 'listHelp',
     cols: COLS,
     rowHeight: 56,
+    multi: true,
+    checkOnClick: false,
+    canCheck: (it) => it.t !== 'g' && !it.prot,
+    onCheck: () => paintSel(),
+    title: (it) => (it.t === 'g' ? '' : it.name),
     key: (it) => (it.t === 'd' ? `d${it.id}` : it.path || `g${it.name}`),
     text: (it) => it.name,
     render: (it) => {
@@ -96,7 +109,8 @@ export async function mount(view) {
       const ic = it.t === 'd' ? 'folder' : it.t === 'g' ? 'group' : cat(it.cat).icon;
       const sub = it.t === 'd' ? (it.denied ? 'Access denied' : plural(it.dirs, 'folder')) : it.t === 'g' ? 'Too small to list one by one' : cat(it.cat).label;
       const share = cur && cur.size ? it.size / cur.size : 0;
-      return `<div class="name"><span class="ico" style="--c:${c}">${icon(ic)}</span>
+      const box = it.t === 'g' || it.prot ? '<span class="chk off" aria-hidden="true"></span>' : `<span class="chk" aria-hidden="true">${icon('check')}</span>`;
+      return `${box}<div class="name"><span class="ico" style="--c:${c}">${icon(ic)}</span>
           <span class="txt"><b>${esc(it.name)}</b><small>${esc(sub)}${it.prot ? ' · protected' : ''}</small></span></div>
         <span class="r">${it.mod ? date(it.mod) : ''}</span>
         <span class="r">${it.t === 'd' ? num(it.files) : it.t === 'g' ? num(it.count) : esc((it.ext || '').toUpperCase())}</span>
@@ -132,6 +146,20 @@ export async function mount(view) {
     },
   });
 
+  function paintSel() {
+    const ticked = list.items.filter((it) => list.checked.has(list.o.key(it)));
+    const size = ticked.reduce((a, it) => a + it.size, 0);
+    const bar = $('#selbar');
+    bar.hidden = ticked.length === 0;
+    countTo($('#selCount'), ticked.length, num, 250);
+    countTo($('#selSize'), size, bytes, 250);
+    $('#selDel').setAttribute('aria-label', `Delete ${ticked.length} ticked items, ${bytesSpoken(size)}`);
+    const del = view.querySelector('[data-act="delete"]');
+    del.innerHTML = `${icon('trash')}${ticked.length ? `Delete ${num(ticked.length)}` : 'Delete'}`;
+    if (ticked.length) { del.disabled = false; del.setAttribute('aria-label', `Delete ${ticked.length} ticked items`); }
+    else updateToolbar(list.activeItem);
+  }
+
   function menuFor(it) {
     const row = list.rows.get(list.active);
     const r = row ? row.getBoundingClientRect() : { left: 200, top: 200, height: 0 };
@@ -156,7 +184,7 @@ export async function mount(view) {
     const can = (a) => {
       if (!it || it.t === 'g') return false;
       if (a === 'open') return it.t === 'd';
-      if (a === 'delete') return !it.prot;
+      if (a === 'delete') return list.checked.size > 0 || !it.prot;
       return true;
     };
     view.querySelectorAll('[data-act]').forEach((b) => {
@@ -164,6 +192,7 @@ export async function mount(view) {
       const n = it && it.t !== 'g' ? ` ${it.name}` : '';
       b.setAttribute('aria-label', `${b.dataset.label || b.textContent.trim()}${n}`);
     });
+    if (list.checked.size) view.querySelector('[data-act="delete"]').setAttribute('aria-label', `Delete ${list.checked.size} ticked items`);
   }
 
   function renderHead() {
@@ -232,6 +261,7 @@ export async function mount(view) {
       renderStats();
       renderLegend(arcs);
       list.setItems(sorted(v.items), { animate: how.animate !== false, keepKey: how.keepKey ?? null });
+      paintSel();
       orbit.show(arcs, how.orbit || {});
       orbit.setLabel(chartLabel(v));
       updateToolbar(list.activeItem);
@@ -263,6 +293,9 @@ export async function mount(view) {
     open(cur.crumbs[i].id, { orbit: { outOf: child.id }, keepKey: `d${child.id}` });
   });
   $('#upBtn').addEventListener('click', up);
+  $('#dateBtn').addEventListener('click', (e) => openDateMenu(list, e.currentTarget));
+  $('#selClear').addEventListener('click', () => { list.setChecked([]); announce('All ticks cleared'); list.focus(); });
+  $('#selDel').addEventListener('click', () => deleteItems(list.selection()));
   $('#rescanBtn').addEventListener('click', () => startScan(state.summary.target || state.summary.root));
   view.querySelector('.toolbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');

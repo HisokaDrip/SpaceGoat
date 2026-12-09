@@ -5,7 +5,7 @@ import { announce } from './ui.js';
 
 export class VList {
   constructor(host, opts) {
-    this.o = Object.assign({ rowHeight: 56, multi: false, label: 'Items', cols: '1fr 120px', overscan: 8,
+    this.o = Object.assign({ rowHeight: 56, multi: false, checkOnClick: true, label: 'Items', cols: '1fr 120px', overscan: 8,
       key: (it) => it.path || it.name, text: (it) => it.name || '' }, opts);
     this.items = [];
     this.active = -1;
@@ -129,6 +129,8 @@ export class VList {
     row.style.setProperty('--y', `${i * this.rh}px`);
     row.style.setProperty('--i', String(Math.max(0, vi)));
     row.innerHTML = this.o.render(it, i, this);
+    const tip = this.o.title?.(it);
+    if (tip) row.title = tip;
     return row;
   }
 
@@ -187,7 +189,7 @@ export class VList {
     if (this.checked.has(k)) this.checked.delete(k); else this.checked.add(k);
     this.refresh(i);
     this.syncActive();
-    announce(`${this.o.text(it)} ${this.checked.has(k) ? 'selected' : 'not selected'}. ${this.checked.size} selected.`);
+    announce(`${this.o.text(it)} ${this.checked.has(k) ? 'ticked' : 'unticked'}. ${this.checked.size} ticked.`);
     this.o.onCheck?.(this.checked);
   }
 
@@ -212,17 +214,20 @@ export class VList {
     if (i < 0) return;
     const now = performance.now();
     const isDouble = this.lastClick.i === i && now - this.lastClick.t < 450;
-    this.lastClick = isDouble ? { i: -1, t: 0 } : { i, t: now };
+    const onBox = !!e.target.closest('.chk');
+    const wantsToggle = this.o.multi && (onBox || this.o.checkOnClick || e.ctrlKey);
     this.focus();
     this.setActive(i, { scroll: false });
-    if (isDouble) {
-      // In tick-lists the first click ticked the row; undo that, then open.
-      if (this.o.multi) this.toggle(i);
+    if (isDouble && !onBox) {
+      // If the first click ticked the row, undo that, then open.
+      if (this.lastClick.toggled) this.toggle(i);
+      this.lastClick = { i: -1, t: 0, toggled: false };
       const it = this.items[i];
       if (it) (this.o.onDouble || this.o.onOpen)?.(it, i);
       return;
     }
-    if (this.o.multi) this.toggle(i);
+    this.lastClick = { i, t: now, toggled: wantsToggle };
+    if (wantsToggle) this.toggle(i);
   }
 
   key(e) {
@@ -249,7 +254,7 @@ export class VList {
       default:
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && this.o.multi) {
           this.setChecked(this.items.filter((x) => this.o.canCheck?.(x) !== false).map(this.o.key));
-          announce(`${this.checked.size} items selected`);
+          announce(`${this.checked.size} items ticked`);
         } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
           this.typeahead(e.key);
         } else handled = false;

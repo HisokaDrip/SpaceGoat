@@ -22,6 +22,7 @@ A fast, good-looking disk analyzer and cleaner for Windows, in the spirit of Win
 | **Sort everything** | By size, name, date modified or number of files. Biggest-first by default, with a share-of-folder bar on every row. Double-click a folder to open it. |
 | **Scan all drives** | Every local drive in one map (like WinDirStat's "All local drives"), minus any drive you've excluded. |
 | **Exclusions** | Leave out drives, folders, single files or name rules like `node_modules` and `*.iso`. Excluded items are skipped by scans, duplicate search and junk cleaning, and are remembered between runs. Right-click anything → *Exclude from scans*. |
+| **Tick by date** | In Explore and Biggest files, tick everything modified on one day (or older than a week, month, 6 months or a year), untick the few you want to keep, and delete the rest in one go. |
 | **Live delete progress** | Deleting shows a progress ring with the current item, space freed so far and a Stop button, then a "Freed X GB" summary. |
 | **Clean up junk** | Finds the stuff that piles up on its own: your temp folder, Windows temp, Windows Update downloads, Delivery Optimization cache, crash dumps, error reports, thumbnail cache, Chrome/Edge/Brave/Firefox/Opera caches, Discord, VS Code, Teams, Steam web cache, shader caches, npm/pip/Gradle/Go caches, downloaded AI models and the Recycle Bin. Each one says in plain words what it is and whether it's safe. |
 | **Find duplicates** | Compares real file contents (size → first 64 KB → full SHA-256), ignores hard links, and can tick "all but the oldest copy" in one click. |
@@ -55,7 +56,7 @@ Works fully with the keyboard and with screen readers (NVDA, JAWS, Narrator). Ev
 | `Enter` / `→` | Open the selected folder |
 | `Backspace` / `←` / `Alt`+`↑` | Up one folder |
 | `Delete` / `Shift`+`Delete` | Recycle Bin / permanent delete (always asks first) |
-| `Space`, `Ctrl`+`A` | Tick items in lists you can select from |
+| `Space`, `Ctrl`+`A` | Tick one item / tick everything (then `Delete` removes the ticked items) |
 | `Shift`+`F10` | More actions: open/show in Explorer, copy path, exclude from scans |
 | `Ctrl`+`R` | Rescan |
 | `F1` | Shortcut list |

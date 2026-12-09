@@ -21,7 +21,7 @@ import (
 )
 
 // Version of the app.
-const Version = "1.1.0"
+const Version = "1.2.0"
 
 // Host lets the shell (Wails window or the dev server) plug in the things
 // that need a window: events, dialogs, the clipboard and quitting.
