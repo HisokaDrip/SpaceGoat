@@ -4,7 +4,7 @@
 
 <h1 align="center">SpaceGoat</h1>
 <p align="center"><b>See what's eating your disk space, then get it back.</b><br>
-A fast, good-looking disk analyzer and cleaner for Windows, in the spirit of WinDirStat.</p>
+A fast, good-looking disk analyzer and cleaner for Windows.</p>
 
 <p align="center">
   <a href="../../releases/latest"><b>⬇ Download SpaceGoat.exe</b></a> ·
@@ -18,16 +18,16 @@ A fast, good-looking disk analyzer and cleaner for Windows, in the spirit of Win
 | | |
 |---|---|
 | **Map a whole drive in seconds** | A parallel scanner reads every folder (24 readers at once, straight from the NTFS directory listing) and shows live progress. |
-| **Orbit, a new way to see space** | Instead of WinDirStat's treemap, folders are drawn as rings around the folder you're in. Big slices = big folders. Click a slice and the camera zooms into it; click the centre to zoom back out. Colour by folder or by file type. |
+| **Orbit, a new way to see space** | Instead of the usual block map, folders are drawn as rings around the folder you're in. Big slices = big folders. Click a slice and the camera zooms into it; click the centre to zoom back out. Colour by folder or by file type. |
 | **Sort everything** | By size, name, date modified or number of files. Biggest-first by default, with a share-of-folder bar on every row. Double-click a folder to open it. |
-| **Scan all drives** | Every local drive in one map (like WinDirStat's "All local drives"), minus any drive you've excluded. |
+| **Scan all drives** | Every local drive in one map, minus any drive you've excluded. |
 | **Exclusions** | Leave out drives, folders, single files or name rules like `node_modules` and `*.iso`. Excluded items are skipped by scans, duplicate search and junk cleaning, and are remembered between runs. Right-click anything → *Exclude from scans*. |
 | **Tick by date** | In Explore and Biggest files, tick everything modified on one day (or older than a week, month, 6 months or a year), untick the few you want to keep, and delete the rest in one go. |
 | **Live delete progress** | Deleting shows a progress ring with the current item, space freed so far and a Stop button, then a "Freed X GB" summary. |
 | **Clean up junk** | Finds the stuff that piles up on its own: your temp folder, Windows temp, Windows Update downloads, Delivery Optimization cache, crash dumps, error reports, thumbnail cache, Chrome/Edge/Brave/Firefox/Opera caches, Discord, VS Code, Teams, Steam web cache, shader caches, npm/pip/Gradle/Go caches, downloaded AI models and the Recycle Bin. Each one says in plain words what it is and whether it's safe. |
 | **Find duplicates** | Compares real file contents (size → first 64 KB → full SHA-256), ignores hard links, and can tick "all but the oldest copy" in one click. |
 | **Biggest files** | The 500 largest files on the drive, filterable by kind (videos, pictures, disk images, AI models…), tick and delete in one go. |
-| **File types** | How much space each kind of file takes, plus a table of the top extensions (like WinDirStat's extension list). |
+| **File types** | How much space each kind of file takes, plus a table of the top extensions. |
 
 <p>
   <img src="docs/screenshots/explore-types.png" width="49%" alt="Orbit coloured by file type">
