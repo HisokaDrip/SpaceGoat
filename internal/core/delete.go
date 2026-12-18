@@ -150,7 +150,7 @@ func removeTree(ctx context.Context, root string, onFile func(size int64)) error
 		if err := removeOne(root); err != nil {
 			return err
 		}
-		onFile(info.Size())
+		onFile(platform.DiskSize(root, info))
 		return nil
 	}
 	var failed int
@@ -169,7 +169,7 @@ func removeTree(ctx context.Context, root string, onFile func(size int64)) error
 			if e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 || !e.IsDir() {
 				var size int64
 				if fi, err := e.Info(); err == nil && e.Type().IsRegular() {
-					size = fi.Size()
+					size = platform.DiskSize(p, fi)
 				}
 				if removeOne(p) == nil {
 					onFile(size)

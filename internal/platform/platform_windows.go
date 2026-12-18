@@ -325,3 +325,37 @@ func SystemFolderNames() []string {
 
 // CaseInsensitive is true on Windows.
 const CaseInsensitive = true
+
+var procGetCompressedFileSizeW = kernel32.NewProc("GetCompressedFileSizeW")
+
+// DiskSize is how much space a file really takes on the disk. Sparse and
+// compressed files can say 500 GB but use only 10 MB; files that live only
+// in the cloud (OneDrive) take nothing here.
+func DiskSize(path string, info os.FileInfo) int64 {
+	size := info.Size()
+	d, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	if !ok {
+		return size
+	}
+	const sparse, compressed, offline, recallOpen, recallData = 0x200, 0x800, 0x1000, 0x40000, 0x400000
+	a := d.FileAttributes
+	if a&(offline|recallOpen|recallData) != 0 {
+		return 0
+	}
+	if a&(sparse|compressed) == 0 {
+		return size
+	}
+	p, err := windows.UTF16PtrFromString(longPath(path))
+	if err != nil {
+		return size
+	}
+	var high uint32
+	low, _, e := procGetCompressedFileSizeW.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&high)))
+	if uint32(low) == 0xFFFFFFFF && e != nil && e != windows.ERROR_SUCCESS {
+		return size
+	}
+	if real := int64(high)<<32 | int64(uint32(low)); real < size {
+		return real
+	}
+	return size
+}

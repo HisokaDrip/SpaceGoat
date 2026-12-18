@@ -13,6 +13,7 @@ var (
 	modkernel32          = windows.NewLazySystemDLL("kernel32.dll")
 	procFindFirstFileExW = modkernel32.NewProc("FindFirstFileExW")
 	procFindNextFileW    = modkernel32.NewProc("FindNextFileW")
+	procGetCompressedSz  = modkernel32.NewProc("GetCompressedFileSizeW")
 )
 
 // findData mirrors WIN32_FIND_DATAW exactly (592 bytes). The struct in
@@ -35,6 +36,8 @@ const (
 	findExSearchNameMatch  = 0
 	findFirstExLargeFetch  = 2
 	attrDirectory          = 0x10
+	attrSparse             = 0x200
+	attrCompressed         = 0x800
 	attrReparsePoint       = 0x400
 	attrOffline            = 0x1000
 	attrRecallOnOpen       = 0x40000
@@ -80,7 +83,7 @@ func listDir(path string, fn func(e entry)) error {
 	}
 	defer windows.FindClose(handle)
 	for {
-		emitFind(&fd, fn)
+		emitFind(path, &fd, fn)
 		r, _, e := procFindNextFileW.Call(uintptr(handle), uintptr(unsafe.Pointer(&fd)))
 		if r == 0 {
 			if e == windows.ERROR_NO_MORE_FILES {
@@ -91,7 +94,7 @@ func listDir(path string, fn func(e entry)) error {
 	}
 }
 
-func emitFind(fd *findData, fn func(e entry)) {
+func emitFind(dir string, fd *findData, fn func(e entry)) {
 	name := windows.UTF16ToString(fd.FileName[:])
 	if name == "." || name == ".." || name == "" {
 		return
@@ -116,6 +119,27 @@ func emitFind(fd *findData, fn func(e entry)) {
 	}
 	if !cloudOnly {
 		e.size = int64(fd.FileSizeHigh)<<32 | int64(fd.FileSizeLow)
+		// A sparse or compressed file can say 500 GB but really use 10 MB.
+		// Count what it really takes on the disk.
+		if a&(attrSparse|attrCompressed) != 0 {
+			if real, ok := onDisk(strings.TrimRight(dir, `\`) + `\` + name); ok && real < e.size {
+				e.size = real
+			}
+		}
 	}
 	fn(e)
+}
+
+// onDisk asks Windows how much space a file really takes on the disk.
+func onDisk(path string) (int64, bool) {
+	p, err := windows.UTF16PtrFromString(LongPath(path))
+	if err != nil {
+		return 0, false
+	}
+	var high uint32
+	low, _, e := procGetCompressedSz.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&high)))
+	if uint32(low) == 0xFFFFFFFF && e != nil && e != windows.ERROR_SUCCESS {
+		return 0, false
+	}
+	return int64(high)<<32 | int64(uint32(low)), true
 }

@@ -114,3 +114,13 @@ func SystemFolderNames() []string {
 
 // CaseInsensitive is false on Linux.
 const CaseInsensitive = false
+
+// DiskSize is how much space a file really takes on the disk. A sparse file
+// can say 500 GB but use only 10 MB.
+func DiskSize(path string, info os.FileInfo) int64 {
+	size := info.Size()
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Blocks*512 < size {
+		return st.Blocks * 512
+	}
+	return size
+}

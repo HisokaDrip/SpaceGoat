@@ -4,6 +4,7 @@ package scan
 
 import (
 	"os"
+	"syscall"
 )
 
 // LongPath is a no-op outside Windows.
@@ -33,6 +34,10 @@ func listDir(path string, fn func(e entry)) error {
 				continue
 			}
 			e.size = info.Size()
+			// A sparse file can say 500 GB but really use 10 MB: count what it really takes.
+			if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Blocks*512 < e.size {
+				e.size = st.Blocks * 512
+			}
 			e.mod = info.ModTime().Unix()
 		default:
 			e.skip = true // devices, sockets, pipes

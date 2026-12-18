@@ -21,7 +21,7 @@ import (
 )
 
 // Version of the app.
-const Version = "1.3.0"
+const Version = "1.3.1"
 
 // Host lets the shell (Wails window or the dev server) plug in the things
 // that need a window: events, dialogs, the clipboard and quitting.
@@ -384,7 +384,7 @@ func (a *App) sizeOf(p string) int64 {
 	}
 	a.mu.RUnlock()
 	if info, err := os.Stat(p); err == nil && !info.IsDir() {
-		return info.Size()
+		return platform.DiskSize(p, info)
 	}
 	return 0
 }

@@ -204,7 +204,7 @@ func Measure(ctx context.Context, d Def, skip Skip) Found {
 		f.Locations = append(f.Locations, r.path)
 		if r.files {
 			if info, err := os.Stat(r.path); err == nil && old(info, r.minAge, now) {
-				f.Size += info.Size()
+				f.Size += platform.DiskSize(r.path, info)
 				f.Files++
 			}
 			continue
@@ -232,7 +232,7 @@ func Measure(ctx context.Context, d Def, skip Skip) Found {
 			if err != nil || !old(info, r.minAge, now) {
 				return nil
 			}
-			f.Size += info.Size()
+			f.Size += platform.DiskSize(p, info)
 			f.Files++
 			return nil
 		})
@@ -308,8 +308,9 @@ func Clean(ctx context.Context, d Def, skip Skip) CleanResult {
 			if err != nil || !old(info, r.minAge, now) {
 				continue
 			}
+			size := platform.DiskSize(r.path, info)
 			if removeFile(r.path) == nil {
-				res.Freed += info.Size()
+				res.Freed += size
 				res.Deleted++
 			} else {
 				res.Skipped++
@@ -348,8 +349,9 @@ func Clean(ctx context.Context, d Def, skip Skip) CleanResult {
 			if ierr != nil || !old(info, r.minAge, now) {
 				return nil
 			}
+			size := platform.DiskSize(p, info)
 			if removeFile(p) == nil {
-				res.Freed += info.Size()
+				res.Freed += size
 				res.Deleted++
 			} else {
 				res.Skipped++

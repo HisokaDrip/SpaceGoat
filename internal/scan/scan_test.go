@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/HisokaDrip/SpaceGoat/internal/exclude"
@@ -147,5 +148,30 @@ func TestExclusionsAndVirtualRoot(t *testing.T) {
 	n := Prune(r, res.Index, func(name string, isDir bool) bool { return name == "main.go" })
 	if n != 1 || r.Size != 107 {
 		t.Fatalf("prune: n=%d size=%d", n, r.Size)
+	}
+}
+
+// A sparse file can say 1 GB but use almost nothing; count what it really takes.
+// (On Windows the same check is in listdir_windows_test.go.)
+func TestSparseTruncatedFile(t *testing.T) {
+	root := t.TempDir()
+	p := filepath.Join(root, "sparse.img")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(1 << 30); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if runtime.GOOS == "windows" {
+		t.Skip("covered by TestSparseFileCountsRealSize")
+	}
+	res, err := Scan(context.Background(), []string{root}, Options{Workers: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Root.Size >= 1<<20 {
+		t.Fatalf("sparse 1 GB file counted as %d bytes", res.Root.Size)
 	}
 }
